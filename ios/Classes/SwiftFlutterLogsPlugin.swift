@@ -70,6 +70,17 @@ public class SwiftFlutterLogsPlugin: NSObject, FlutterPlugin {
             } else {
                 result("iOS could not extract flutter arguments in method: (logToFile)")
             }
+        }else if call.method == "logLine" {
+            // `extension` is sent too, but the iOS file is always .txt, so it is not read.
+            if let myArgs = call.arguments as? [String: Any],
+               let stream = myArgs["stream"] as? String,
+               let line = myArgs["line"] as? String
+            {
+                LogHelper.logLine(result:result, stream:stream, line:line)
+            } else {
+                // Never an error to the caller: a line that cannot be read is dropped.
+                result(nil)
+            }
         }else if call.method == "exportLogs" {
             LogHelper.getFiles(result:result,eventSink:eventSink, channel:SwiftFlutterLogsPlugin.channel)
         }else if call.method == "exportFileLogForName" {

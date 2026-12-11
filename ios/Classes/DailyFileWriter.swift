@@ -71,6 +71,21 @@ final class DailyFileWriter {
         }
     }
 
+    /// [line] without the line terminators at its end, so that `append` (which adds
+    /// one "\n") leaves exactly one. Only the end is touched; a newline inside the
+    /// line, and spaces, are kept. Pure.
+    ///
+    /// It works on unicode scalars, not Characters: Swift reads "\r\n" as ONE
+    /// Character that is not equal to "\n", so `hasSuffix("\n")` is false for a line
+    /// ending in "\r\n".
+    static func stripTrailingTerminators(_ line: String) -> String {
+        var scalars = line.unicodeScalars
+        while let last = scalars.last, last == "\n" || last == "\r" {
+            scalars.removeLast()
+        }
+        return String(scalars)
+    }
+
     /// A file-name stem that cannot leave the logs folder: letters, digits,
     /// `_`, `-` and `.` only, and never a leading `.`.
     static func safe(_ stem: String) -> String {

@@ -36,6 +36,22 @@ class LogHelper: NSObject {
         result(log)
     }
     
+    /// Appends [line] to today's file of [stream] exactly as given: no timestamp,
+    /// no `{...}` wrapper, no level, and no console echo. One trailing "\n" is
+    /// written; terminators already at the end of [line] are dropped first so there
+    /// is exactly one. An empty [stream] is ignored (the writer would otherwise
+    /// fall back to the `Log` file). Always replies nil.
+    ///
+    /// Unlike `logToFile` this does not go through `Logger`, which is why it adds
+    /// nothing. The file is `<stream>-yyyy-MM-dd.txt`; the Dart `extension` is
+    /// ignored on iOS.
+    static func logLine(result: @escaping FlutterResult, stream: String, line: String){
+        if !stream.isEmpty {
+            fileWriter.append(DailyFileWriter.stripTrailingTerminators(line), stem: stream)
+        }
+        result(nil)
+    }
+
     static func logThis(result: @escaping FlutterResult,
                         tag:String,
                         subTag:String,
