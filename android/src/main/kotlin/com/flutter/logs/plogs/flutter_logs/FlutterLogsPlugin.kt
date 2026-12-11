@@ -242,6 +242,20 @@ class FlutterLogsPlugin : FlutterPlugin, ActivityAware {
                         LogsHelper.writeLogToFile(logFileName, logMessage, appendTimeStamp)
                     }
                 }
+                "logLine" -> {
+                    // Raw one-line write, see LogsHelper.writeLine. Always replies null:
+                    // a failed write is dropped, and without a reply the Dart await would hang.
+                    try {
+                        LogsHelper.writeLine(
+                                getStringValueById("stream", call),
+                                getStringValueById("extension", call),
+                                getStringValueById("line", call)
+                        )
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "logLine: dropped a line: ${t.message}")
+                    }
+                    result.success(null)
+                }
                 "exportLogs" -> {
                     val exportType = getStringValueById("exportType", call)
                     val decryptBeforeExporting = getBoolValueById("decryptBeforeExporting", call)

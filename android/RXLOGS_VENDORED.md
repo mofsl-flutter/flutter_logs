@@ -68,6 +68,11 @@ cd <app>/android
 ./gradlew :flutter_logs:testDebugUnitTest --tests 'com.blackbox.plog.utils.NullConfigGuardTest'
 ```
 
+The tests for `FlutterLogs.logLine` (`DailyLineWriterTest`, `LogsHelperWriteLineTest`,
+`FlutterLogsPluginLogLineTest`, all under `android/src/test/java/com/flutter/logs/plogs/flutter_logs/`) run the
+same way; leave off `--tests` to run everything. `DailyLineWriter` itself lives in the plugin package, not in
+the bundled PLog tree above, so the "only two files differ" statement still holds.
+
 ## Updating to a newer upstream version
 
 1. Check out the new upstream tag and diff `plog/src/main/java/com/blackbox/plog` against this directory.

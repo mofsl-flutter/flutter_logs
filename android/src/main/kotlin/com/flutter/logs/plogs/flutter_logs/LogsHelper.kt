@@ -7,12 +7,19 @@ import com.blackbox.plog.mqtt.PLogMQTTProvider
 import com.blackbox.plog.pLogs.PLog
 import com.blackbox.plog.pLogs.backpressure.BackpressureConfig
 import com.blackbox.plog.pLogs.config.LogsConfig
+import com.blackbox.plog.pLogs.impl.PLogImpl
 import com.blackbox.plog.pLogs.models.LogLevel
 import com.blackbox.plog.pLogs.redaction.RedactionConfig
 import com.blackbox.plog.pLogs.redaction.RedactionRule
+import com.blackbox.plog.pLogs.utils.LOG_FOLDER
+import com.blackbox.plog.pLogs.utils.getLogPath
+import com.blackbox.plog.utils.DateControl
 import com.blackbox.plog.utils.DateTimeUtils
 import java.io.File
 import java.io.InputStream
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 
 object LogsHelper {
@@ -154,6 +161,77 @@ object LogsHelper {
             }
         } catch (e: Exception) {
             e.printStackTrace()
+        }
+    }
+
+    /**
+     * One serial background thread for `logLine`: method-channel calls arrive on the
+     * main thread, which must never wait on the disk, and a single thread keeps the
+     * lines in the order they were sent. Daemon, so it never keeps the process alive.
+     */
+    internal val lineExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "flutter_logs-logLine").apply { isDaemon = true }
+    }
+
+    private val lineWriter = DailyLineWriter(
+            logsRoot = { linesRootFolder() },
+            today = { DateControl.instance.today }
+    )
+
+    /**
+     * `<PLog.logPath>Logs`, the folder that holds PLog's day folders, or null when
+     * the config has not been applied yet. Null config is the launch-time state that
+     * used to crash PLog (see NullConfigGuardTest). A save path that is not absolute is
+     * the default of a config that was never applied ("PLogs"): it would resolve against
+     * the process working directory, so it counts as "not ready" too.
+     *
+     * Runs on [lineExecutor], so it must not touch the `PLog` object: its initialiser
+     * does `Handler()`, which throws on a thread without a Looper, and a class whose
+     * initialiser failed stays unusable for the whole process, main thread included.
+     * `PLog.logPath` is only `getLogPath(getConfig())`, so this calls that instead.
+     */
+    internal fun linesRootFolder(): File? {
+        val config = PLogImpl.getConfig() ?: return null
+        val base = File(getLogPath(config))
+        if (!base.isAbsolute) return null
+        return File(base, LOG_FOLDER)
+    }
+
+    /**
+     * Android end of `FlutterLogs.logLine`: appends [line] verbatim plus one newline to
+     * `<PLog.logPath>Logs/<ddMMyyyy>/<stream>.<extension>`. See [DailyLineWriter] for the
+     * rules (one file per day and stream, 20 MB daily cap, sanitised names).
+     *
+     * Returns at once; the write happens on [lineExecutor]. Does nothing while the
+     * config is null. Never throws: a failed write is dropped.
+     */
+    fun writeLine(stream: String, extension: String, line: String) {
+        try {
+            if (stream.isEmpty()) return
+            if (PLogImpl.getConfig() == null) return
+
+            lineExecutor.execute {
+                try {
+                    lineWriter.append(stream, extension, line)
+                } catch (t: Throwable) {
+                    // DailyLineWriter does not throw; this is the last line of defence for the thread.
+                }
+            }
+        } catch (t: Throwable) {
+            // A logging call must not take the app down.
+        }
+    }
+
+    /**
+     * Waits until every line given to [writeLine] so far has been written or dropped.
+     * For tests: the executor is serial, so a task queued behind them ends after them.
+     */
+    internal fun awaitPendingLines(timeoutMillis: Long = 10_000): Boolean {
+        return try {
+            lineExecutor.submit { }.get(timeoutMillis, TimeUnit.MILLISECONDS)
+            true
+        } catch (t: Throwable) {
+            false
         }
     }
 
