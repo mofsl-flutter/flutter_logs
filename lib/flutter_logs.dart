@@ -391,6 +391,39 @@ class FlutterLogs {
     }
   }
 
+  /// Appends [line] to today's file of [stream], exactly as given.
+  ///
+  /// Unlike [logToFile], nothing is added: no timestamp, no wrapper, no level.
+  /// The native side writes [line] followed by exactly one `\n` (a trailing
+  /// `\n` or `\r\n` already on [line] is dropped first), to the file of the
+  /// current day for [stream]. On Android that is
+  /// `<save path>/Logs/<ddMMyyyy>/<stream>.<extension>`; on iOS it is
+  /// `<stream>-yyyy-MM-dd.txt` and [extension] is ignored.
+  ///
+  /// Never throws for a failed write: the line is dropped (a native error or a
+  /// missing native handler is printed and swallowed). The native side does not
+  /// reply with a value, so there is nothing to await but the call.
+  static Future<void> logLine(
+      {required String stream,
+      required String line,
+      String extension = 'log'}) async {
+    if (stream.isEmpty) {
+      print("Error: \'stream\' required.");
+      return;
+    }
+    try {
+      await channel.invokeMethod<void>('logLine', <String, dynamic>{
+        'stream': stream,
+        'line': line,
+        'extension': extension,
+      });
+    } on PlatformException catch (e) {
+      print("Error: logLine dropped a line: ${e.code}");
+    } on MissingPluginException {
+      print("Error: logLine dropped a line: no native implementation.");
+    }
+  }
+
   static Future<void> exportLogs(
       {ExportType exportType = ExportType.ALL,
       bool decryptBeforeExporting = false}) async {

@@ -159,6 +159,25 @@ Log data to file. You can choose to either append to file or overwrite to comple
         logMessage:
             "{0.0,0.0}");
  ```
+
+Raw lines: `logLine` (Rise fork)
+-------------------
+
+`logToFile` is not a good fit when the app formats the line itself, so this fork adds a second call that writes exactly what it is given:
+
+```dart
+    await FlutterLogs.logLine(
+        stream: "Audit",
+        line: "2026-12-11T10:00:00.123|INFO|Net|GET /x|200",
+        extension: "log"); // optional, default "log"
+ ```
+
+`line` is appended to the file of the current day for `stream`, verbatim, followed by exactly one `\n`. There is no timestamp, no `{...}` wrapper and no level. If `line` already ends in `\n` or `\r\n`, those trailing terminators are dropped first, so the file still gets exactly one. A line with newlines in the middle is written as it is. An empty `stream` is ignored. A failed write is dropped and never throws to the caller. Unlike `logToFile`, `stream` does not have to be listed in `logTypesEnabled`.
+
+* Android: `<save path>/Logs/<ddMMyyyy>/<stream>.<extension>`. One file per day and stream, no rolling into part files, whatever `directoryStructure` is. `stream` and `extension` are cut down to `A-Z a-z 0-9 _ -` (anything else becomes `_`, a leading dot on `extension` is removed, an empty `extension` becomes `log`), so they cannot leave the day's folder. Writes go through one background thread, in call order, so the UI thread is never blocked. Nothing is written until `initLogs` has run. Each file is capped at 20 MB per day: when a line would pass the cap, the rest of that day's lines for that stream are dropped and one last line, `# daily size cap reached, further lines dropped`, is written. Streams do not share any state, so one stream passing the cap does not affect another.
+* iOS: `<stream>-yyyy-MM-dd.txt` in the logs folder. `extension` is ignored (the file is `.txt`), and `stream` is cleaned the same way as the iOS `logToFile` file name.
+
+Why `logToFile` was left alone: older app builds call it and depend on its output. On iOS it wraps the text as `{name} {message} {overwrite}` and puts its own timestamp in front. On Android it appends no newline when `appendTimeStamp` is false, so lines run together, and its data-log part-file state is one global shared by every data-log stream, so a second stream gets mixed into the first once any file passes the size limit. `logLine` is new and additive, so none of that changes for existing callers.
  
 Where are my logs stored?
  ------------------------------

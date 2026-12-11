@@ -12,7 +12,16 @@
   it is now logged and dropped. The dependencies, manifest entries (permissions and `MqttService`) and
   the logs written are the same as with the RxLogs artifact. See `android/RXLOGS_VENDORED.md` and
   `THIRD_PARTY_NOTICES.md`.
-* The Dart API is unchanged from 2.2.7.
+* Added `FlutterLogs.logLine({required stream, required line, extension = 'log'})`: appends `line` to
+  the current day's file of `stream` verbatim plus exactly one `\n` (trailing `\n` or `\r\n` on `line` are
+  dropped first), with no timestamp, wrapper or level. An empty `stream` is ignored and a failed write is
+  dropped without throwing. Android writes `<save path>/Logs/<ddMMyyyy>/<stream>.<extension>` on one
+  background thread, one file per day and stream, with a 20 MB daily cap per file and none of the shared
+  data-log part-file state. iOS writes `<stream>-yyyy-MM-dd.txt` through the daily file writer and ignores
+  `extension`. `logToFile` is deliberately unchanged because older app builds depend on its output: on iOS
+  it wraps the text and prefixes its own timestamp, and on Android it adds no newline when
+  `appendTimeStamp` is false and shares one part-file state between all data-log streams.
+* Apart from `logLine`, the Dart API is unchanged from 2.2.7.
 
 ## 2.2.7
 * Refactored `FlutterLogsPlugin` to modern Flutter plugin standards — all state (`channel`, `eventChannel`, `applicationContext`) moved from static `companion object` fields to instance fields, eliminating potential memory leaks when the engine is detached and re-attached
